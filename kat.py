@@ -16,7 +16,7 @@ import os
 #import pytesseract
 from datetime import timedelta
 from skimage.metrics import structural_similarity as compare_ssim
-import pytube
+import pytubefix
 
 #import pafy
 #import youtube_dl
@@ -52,22 +52,25 @@ if len(sys.argv) != 2:
 
 vidstr = sys.argv[1]
 cap = None
+presafe_vidstr = ''
 safe_vidstr = ''
+ytmode = False
 
 if "https://" in vidstr or "http://" in vidstr:
 #    urlPafy = pafy.new(vidstr)
 #    videoplay = urlPafy.getbest()
 #    cap = cv.VideoCapture(videoplay.url)
 #    vidstr = urlPafy.title
-    video = pytube.YouTube(vidstr)
+    video = pytubefix.YouTube(vidstr)
 #    stream = video.streams.get_highest_resolution()
     stream = video.streams.get_by_resolution("360p")
     cap = cv.VideoCapture(stream.url)
     vidstr = video.title
-    safe_vidstr = stream.default_filename
+    presafe_vidstr = stream.default_filename
+    ytmode = True
 else:
     cap = cv.VideoCapture(vidstr)
-    safe_vidstr = vidstr
+    presafe_vidstr = vidstr
 
 cnt = 0
 crop = None
@@ -169,8 +172,13 @@ locd = np.array(locd)
 timestamps = []
 vs = []
 
-fname = os.path.splitext(safe_vidstr)[0]+'.txt'
-f = open(fname, 'w', encoding='utf-8')
+if ytmode:
+    safe_vidstr = pytubefix.helpers.safe_filename(os.path.splitext(presafe_vidstr)[0]) + '.txt'
+else:
+    safe_vidstr = os.path.basename(presafe_vidstr+'.txt')
+    
+fname_abspath = os.path.join(os.getcwd(), os.pardir, safe_vidstr)
+f = open(fname_abspath, 'w', encoding='utf-8')
 
 print(vidstr, file=f)
 print("TIMESTAMPS", file=f)
@@ -233,7 +241,7 @@ while cap.isOpened():
         crop = frame[rve_left_v:rve_right_v, rve_left_h:rve_right_h, :]
         crop = cv.resize(crop, dsize=(cmp_image.shape[1], cmp_image.shape[0]), interpolation=cv.INTER_CUBIC)
                 
-        (score, _) = compare_ssim(crop, cmp_image, full=True, multichannel=True)
+        (score, _) = compare_ssim(crop, cmp_image, full=True, channel_axis=-1)
 #        diff = (diff * 255).astype("uint8")
                 
         if score >= 0.2 and not rve:
@@ -273,8 +281,8 @@ while cap.isOpened():
                 p1_score = 0
                 p2_score = 0
                 for imgnum in range(20):
-                    (tmp1_score, _) = compare_ssim(p1_crop, locd[imgnum][name], full=True, multichannel=True)
-                    (tmp2_score, _) = compare_ssim(p2_crop, locd[imgnum][name], full=True, multichannel=True)
+                    (tmp1_score, _) = compare_ssim(p1_crop, locd[imgnum][name], full=True, channel_axis=-1)
+                    (tmp2_score, _) = compare_ssim(p2_crop, locd[imgnum][name], full=True, channel_axis=-1)
                     p1_score += tmp1_score
                     p2_score += tmp2_score
                 p1_score /= 20
@@ -340,7 +348,7 @@ print("{} - Start".format(timedelta(seconds=0)))
 for i in range(0, len(timestamps)):
     print("{} - {}".format(timedelta(seconds=round(timestamps[i])), vs[i]))
    
-print("\nTimestamps written to '" + fname + "'")   
+print("\nTimestamps written to '" + fname_abspath + "'")   
 f.close()
 
 cap.release()
