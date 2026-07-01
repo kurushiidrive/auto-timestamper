@@ -8,7 +8,7 @@ import sys
 import os               # for pyinstaller onefile
 from datetime import timedelta
 from skimage.metrics import structural_similarity as compare_ssim
-import pytube
+import pytubefix
 import threading
 
 #import pafy
@@ -33,9 +33,7 @@ cancel = False          # flag for whether video processing has been cancelled
 
 # RVE (global)
 rve_threshold = 0.25
-print(resource_path('seed/rve.png'))
 rve_cmp = cv.imread(resource_path('seed/rve.png'))
-print(type(rve_cmp))
 
 # Load the player-side char images
 # Note that these images are all oriented wrt P2 SIDE    
@@ -107,7 +105,7 @@ def on_exit():
     root.destroy()
 
 # Auto-timestamping function        
-def divide(cap_, vidstr_, ytmode, safe_vidstr_):
+def divide(cap_, vidstr_, ytmode_, ytsafe_vidstr_):
     
     global execution
     global cancel
@@ -165,13 +163,16 @@ def divide(cap_, vidstr_, ytmode, safe_vidstr_):
     timestamps = []
     vs = []
     fname = ''
-    if ytmode:
-        fname = os.path.splitext(safe_vidstr_)[0] + '.txt'
+    if ytmode_:
+        fname = pytubefix.helpers.safe_filename(os.path.splitext(ytsafe_vidstr_)[0]) + '.txt' # split into root (filename, or [0]th element) and extension (.txt)
 #        fname = vidstr_.replace('/', ' ').replace(':', ' ')+'.txt'
     else:
         fname = os.path.basename(vidstr_+'.txt')
-    f = open(resource_path('../' + fname), 'w', encoding='utf-8')
+    
+    fname_abspath = os.path.join(os.getcwd(), os.pardir, fname)
+    f = open(fname_abspath, 'w', encoding='utf-8')
     print(vidstr_, file=f)
+    print(f"File location: {fname_abspath}", file=f)
     print("TIMESTAMPS", file=f)
     
     # naive
@@ -222,7 +223,7 @@ def divide(cap_, vidstr_, ytmode, safe_vidstr_):
             rve_crop = frame[rve_left_v:rve_right_v, rve_left_h:rve_right_h, :]
             rve_crop = cv.resize(rve_crop, dsize=(rve_cmp.shape[1], rve_cmp.shape[0]), interpolation=cv.INTER_CUBIC)
                     
-            (score, _) = compare_ssim(rve_crop, rve_cmp, full=True, multichannel=True)
+            (score, _) = compare_ssim(rve_crop, rve_cmp, full=True, channel_axis=-1)
                     
             if score >= 0.2 and not rve:
                 if debug:
@@ -260,15 +261,15 @@ def divide(cap_, vidstr_, ytmode, safe_vidstr_):
                     p1_score = 0
                     p2_score = 0
                     for imgnum in range(20):
-                        (tmp1_score, _) = compare_ssim(p1_crop, locd[imgnum][name], full=True, multichannel=True)
-                        (tmp2_score, _) = compare_ssim(p2_crop, locd[imgnum][name], full=True, multichannel=True)
+                        (tmp1_score, _) = compare_ssim(p1_crop, locd[imgnum][name], full=True, channel_axis=-1)
+                        (tmp2_score, _) = compare_ssim(p2_crop, locd[imgnum][name], full=True, channel_axis=-1)
                         p1_score += tmp1_score
                         p2_score += tmp2_score
                     p1_score /= 20
                     p2_score /= 20
                 
-#                   (p1_score, _) = compare_ssim(p1_crop, char_imgs[name], full=True, multichannel=True)
-#                   (p2_score, _) = compare_ssim(p2_crop, char_imgs[name], full=True, multichannel=True)
+#                   (p1_score, _) = compare_ssim(p1_crop, char_imgs[name], full=True, channel_axis=-1)
+#                   (p2_score, _) = compare_ssim(p2_crop, char_imgs[name], full=True, channel_axis=-1)
 
 #                    cur_char = np.expand_dims(char_imgs[name], axis=0)
 #                    p1_score = siamese_nn.predict([p1_crop, cur_char])[0][0]
@@ -365,7 +366,7 @@ def preinit():
     global pack
     
     ytmode = True # YouTube URL
-    safe_vidstr = ''
+    presafe_vidstr = ''
     
     if not pack:
         debugOutput.pack(expand=True, fill='both', side=tkinter.BOTTOM)
@@ -382,11 +383,11 @@ def preinit():
 #        videoplay = urlPafy.getbest()
 #        cap = cv.VideoCapture(videoplay.url)
 #        vidstr = urlPafy.title
-        video = pytube.YouTube(vidstr)
+        video = pytubefix.YouTube(vidstr)
         stream = video.streams.get_by_resolution("360p")
         cap = cv.VideoCapture(stream.url)
         vidstr = video.title
-        safe_vidstr = stream.default_filename
+        presafe_vidstr = stream.default_filename
         ytmode = True
     else:
         cap = cv.VideoCapture(vidstr)
@@ -394,7 +395,7 @@ def preinit():
         
     if cap.isOpened():
         cancel = False
-        thrd = threading.Thread(target=divide, args=(cap, vidstr, ytmode, safe_vidstr))
+        thrd = threading.Thread(target=divide, args=(cap, vidstr, ytmode, presafe_vidstr))
         thrd.start()
         execution = True
     else:
